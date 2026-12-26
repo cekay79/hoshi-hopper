@@ -1,203 +1,213 @@
 package de.cekay.hoshihopper.game
 
-enum class ThrusterLogic {
-    /** Left thumb steers Left (-angle), Right thumb steers Right (+angle), Both = full climb */
-    DIRECT,
-    /** Left thumb fires Left wing nozzle (pushes left wing up -> tilts Right), Mars:Mars / Lunar physics */
-    NOZZLE_PHYSICS
-}
+import kotlin.math.PI
+import kotlin.math.abs
 
-enum class MikaMood {
-    HAPPY, THRUST, FAST, OOPS, WIN
-}
+/** World coordinates start in the upper left. Ten world units equal one metre. */
+data class Vec2(val x: Double, val y: Double)
 
-enum class ScreenMode {
-    TITLE, PLAYING, PAUSED, RESULT
-}
-
-enum class SafeLandingHint {
-    NONE, SAFE, TOO_FAST
-}
-
-data class FlightTuning(
-    val gravityMult: Float = 1.0f,
-    val thrustMult: Float = 1.0f,
-    val maxTiltDeg: Float = 38f,
-    val kidsMode: Boolean = false,
-    val thrusterLogic: ThrusterLogic = ThrusterLogic.DIRECT
-)
-
-data class CavePalette(
-    val bgTopHex: Long,
-    val bgBotHex: Long,
-    val rockFillHex: Long,
-    val rockShadeHex: Long,
-    val rockStrokeHex: Long,
-    val crystalHex: Long,
-    val accentHex: Long
-)
-
-data class Vec2(val x: Float, val y: Float)
-
-data class ControlPoint(val y: Float, val centerX: Float, val halfWidth: Float)
-
-data class ThermalUpdraft(val x: Float, val y: Float, val radius: Float, val height: Float)
-
-data class CaveBiome(
+data class Sector(
     val id: Int,
-    val shortName: String,
     val name: String,
-    val planet: String,
-    val gravityLabel: String,
-    val gravity: Float,
-    val thrust: Float,
-    val height: Float,
-    val windX: Float,
-    val palette: CavePalette,
-    val description: String,
-    val path: List<ControlPoint>,
-    val crystals: List<Vec2>,
-    val refuelPad: Vec2,
-    val refuelPadWidth: Float = 92f,
-    val updrafts: List<ThermalUpdraft> = emptyList()
+    val sub: String,
+    val grade: String,
+    val play: String,
+    val light: Long,
+    val dust: Long,
+    val width: Double,
+    val start: Vec2,
+    val checks: List<Vec2>,
+    val goal: Vec2,
+    val top: List<Vec2>,
+    val bottom: List<Vec2>,
+    val islands: List<List<Vec2>> = emptyList()
 )
 
-data class GameHudSnapshot(
-    val screen: ScreenMode = ScreenMode.TITLE,
-    val caveIndex: Int = 0,
-    val starsCollected: Int = 0,
-    val totalStars: Int = 3,
-    val fuelPct: Int = 100,
-    val hearts: Int = 3,
-    val mikaMood: MikaMood = MikaMood.HAPPY,
-    val mikaSpeech: String = "Beide Daumen = Voller Schub!",
-    val flightTimeSec: Float = 0f,
-    val lastRunWon: Boolean = false,
-    val earnedStars: Int = 0,
-    val resultReason: String = "",
-    val safeLandingHint: SafeLandingHint = SafeLandingHint.NONE,
-    val hasFlownOnce: Boolean = false,
-    val tuning: FlightTuning = FlightTuning()
+enum class FlightStatus { FLYING, CRASHED, LANDED }
+
+/** Mutable on the game thread only. Positive angles rotate clockwise. */
+data class FlightState(
+    var x: Double,
+    var y: Double,
+    var vx: Double = 0.0,
+    var vy: Double = 0.0,
+    var angle: Double = 0.0,
+    var omega: Double = 0.0,
+    var checkpoint: Int = 0,
+    var status: FlightStatus = FlightStatus.FLYING
 )
 
+object FlightLimits {
+    const val DT = 1.0 / 120.0
+    const val PAD = 150.0
+    const val FEET = 23.0
+    const val VX = 90.0
+    const val VY = 110.0
+    const val ANGLE = 22.0 * (PI / 180.0)
+
+    fun canLand(vx: Double, vy: Double, angle: Double): Boolean =
+        abs(vx) <= VX && vy >= 0.0 && vy <= VY && abs(angle) <= ANGLE
+}
+
+/** NADIR sector contours in the same 540-unit coordinate system as the foreground art. */
 object CaveCatalog {
-    val caves: List<CaveBiome> = listOf(
-        CaveBiome(
+    private fun points(vararg xy: Int): List<Vec2> {
+        require(xy.size % 2 == 0)
+        return List(xy.size / 2) { Vec2(xy[it * 2].toDouble(), xy[it * 2 + 1].toDouble()) }
+    }
+
+    val caves: List<Sector> = listOf(
+        Sector(
             id = 0,
-            shortName = "Höhle 1: Kristall",
-            name = "Funkel-Kristallgrotte",
-            planet = "Mond Lumina",
-            gravityLabel = "0.45 G • Leicht",
-            gravity = 155f,
-            thrust = 365f,
-            height = 2300f,
-            windX = 0f,
-            palette = CavePalette(
-                bgTopHex = 0xFF163B68,
-                bgBotHex = 0xFF0D2342,
-                rockFillHex = 0xFF2C6CB0,
-                rockShadeHex = 0xFF1D4D82,
-                rockStrokeHex = 0xFF13233F,
-                crystalHex = 0xFF66D9E8,
-                accentHex = 0xFFFFD43B
+            name = "Orpheus",
+            sub = "Verlassene Erzmine",
+            grade = "Einfach",
+            play = "Zwei weite Bögen",
+            light = 0xFF66E6EC,
+            dust = 0xFFFFC37B,
+            width = 2880.0,
+            start = Vec2(230.0, 252.0),
+            checks = points(1170, 271,  2000, 251),
+            goal = Vec2(2670.0, 393.0),
+            top = points(
+                0, 134,  105, 108,  172, 68,  300, 65,  354, 92,  448, 89,  514, 147,
+                585, 149,  635, 174,  714, 158,  774, 161,  859, 201,  934, 179,  977, 149,
+                1064, 152,  1150, 93,  1240, 91,  1340, 49,  1444, 64,  1490, 41,  1602, 44,
+                1706, 77,  1760, 62,  1845, 98,  1960, 86,  2071, 151,  2160, 168,  2250, 231,
+                2318, 241,  2410, 183,  2450, 131,  2550, 122,  2618, 70,  2730, 63,  2880, 115
             ),
-            description = "Sanfte Mond-Schwerkraft und breite leuchtende Kristall-Schächte – ideal zum Einfliegen!",
-            path = listOf(
-                ControlPoint(0f, 0f, 195f),
-                ControlPoint(320f, 0f, 160f),
-                ControlPoint(680f, -85f, 142f),
-                ControlPoint(1060f, 95f, 138f),
-                ControlPoint(1450f, -90f, 134f),
-                ControlPoint(1840f, 70f, 140f),
-                ControlPoint(2150f, 0f, 175f),
-                ControlPoint(2340f, 0f, 190f)
-            ),
-            crystals = listOf(
-                Vec2(-75f, 660f),
-                Vec2(88f, 1120f),
-                Vec2(-70f, 1520f)
-            ),
-            refuelPad = Vec2(82f, 1030f)
-        ),
-        CaveBiome(
-            id = 1,
-            shortName = "Höhle 2: Magma",
-            name = "Bernstein-Thermalkamin",
-            planet = "Planet Ignis-Pop",
-            gravityLabel = "0.72 G • Mittel",
-            gravity = 205f,
-            thrust = 415f,
-            height = 2650f,
-            windX = 0f,
-            palette = CavePalette(
-                bgTopHex = 0xFF4A1F2C,
-                bgBotHex = 0xFF2B121E,
-                rockFillHex = 0xFFB84A39,
-                rockShadeHex = 0xFF8C3227,
-                rockStrokeHex = 0xFF241321,
-                crystalHex = 0xFFFFD43B,
-                accentHex = 0xFFFF922B
-            ),
-            description = "Stärkere Anziehung, aber warme Aufwind-Blasen tragen dein Schiff nach oben!",
-            path = listOf(
-                ControlPoint(0f, 0f, 190f),
-                ControlPoint(360f, 75f, 145f),
-                ControlPoint(760f, -105f, 128f),
-                ControlPoint(1160f, 15f, 150f),
-                ControlPoint(1560f, 110f, 125f),
-                ControlPoint(1980f, -95f, 126f),
-                ControlPoint(2380f, 10f, 155f),
-                ControlPoint(2680f, 0f, 185f)
-            ),
-            crystals = listOf(
-                Vec2(-95f, 760f),
-                Vec2(102f, 1560f),
-                Vec2(-82f, 2000f)
-            ),
-            refuelPad = Vec2(10f, 1140f),
-            updrafts = listOf(
-                ThermalUpdraft(-90f, 580f, 65f, 320f),
-                ThermalUpdraft(-75f, 1820f, 65f, 320f)
+            bottom = points(
+                0, 370,  90, 409,  167, 423,  331, 423,  392, 408,  450, 446,  532, 432,
+                591, 475,  780, 484,  890, 451,  965, 461,  1083, 430,  1160, 419,  1238, 351,
+                1290, 352,  1382, 292,  1450, 289,  1510, 244,  1590, 232,  1660, 251,  1725, 297,
+                1820, 304,  1880, 348,  1951, 363,  2058, 438,  2160, 428,  2211, 464,  2300, 475,
+                2410, 454,  2478, 418,  2547, 393,  2780, 393,  2880, 348
             )
         ),
-        CaveBiome(
+        Sector(
+            id = 1,
+            name = "Glasorgel",
+            sub = "Gletscherbruch",
+            grade = "Mittel",
+            play = "Steile Höhenwechsel",
+            light = 0xFF97E6FF,
+            dust = 0xFFF1FFFF,
+            width = 3260.0,
+            start = Vec2(225.0, 231.0),
+            checks = points(925, 273,  1915, 243,  2690, 346),
+            goal = Vec2(3050.0, 350.0),
+            top = points(
+                0, 150,  130, 80,  250, 49,  320, 109,  370, 89,  427, 149,  466, 135,
+                517, 215,  564, 199,  644, 312,  687, 263,  745, 282,  776, 201,  825, 210,
+                912, 115,  999, 93,  1020, 48,  1135, 42,  1170, 71,  1230, 32,  1300, 85,
+                1354, 74,  1386, 142,  1438, 124,  1500, 226,  1570, 214,  1630, 310,  1680, 294,
+                1710, 335,  1765, 253,  1823, 240,  1872, 141,  1945, 134,  1997, 65,  2087, 39,
+                2184, 53,  2285, 39,  2374, 96,  2406, 155,  2470, 142,  2533, 241,  2594, 229,
+                2638, 286,  2685, 244,  2725, 252,  2800, 149,  2865, 164,  2938, 76,  3020, 101,
+                3100, 68,  3175, 130,  3260, 157
+            ),
+            bottom = points(
+                0, 382,  110, 433,  206, 407,  332, 429,  407, 411,  481, 460,  540, 444,
+                626, 497,  733, 482,  810, 414,  862, 423,  941, 360,  990, 342,  1020, 268,
+                1074, 283,  1150, 206,  1195, 236,  1243, 222,  1295, 293,  1348, 281,  1434, 383,
+                1492, 375,  1550, 455,  1640, 492,  1730, 506,  1810, 471,  1900, 375,  1951, 382,
+                2016, 278,  2087, 269,  2146, 195,  2188, 221,  2240, 189,  2291, 274,  2355, 278,
+                2450, 405,  2508, 388,  2588, 474,  2698, 461,  2765, 483,  2824, 401,  2872, 414,
+                2932, 350,  3160, 350,  3260, 268
+            )
+        ),
+        Sector(
             id = 2,
-            shortName = "Höhle 3: Wolken",
-            name = "Smaragd-Wasserfallschlucht",
-            planet = "Riese Zephyr",
-            gravityLabel = "0.95 G • Knifflig",
-            gravity = 245f,
-            thrust = 465f,
-            height = 2850f,
-            windX = 34f,
-            palette = CavePalette(
-                bgTopHex = 0xFF13404A,
-                bgBotHex = 0xFF0B2630,
-                rockFillHex = 0xFF2B8A78,
-                rockShadeHex = 0xFF1D6659,
-                rockStrokeHex = 0xFF11252E,
-                crystalHex = 0xFF74C0FC,
-                accentHex = 0xFF63E6BE
+            name = "Kaldera",
+            sub = "Geothermischer Reaktor",
+            grade = "Schwer",
+            play = "Drei Gabelungen",
+            light = 0xFFFFA36A,
+            dust = 0xFFFFAB49,
+            width = 3660.0,
+            start = Vec2(225.0, 255.0),
+            checks = points(1160, 177,  2260, 358,  3020, 185),
+            goal = Vec2(3450.0, 390.0),
+            top = points(
+                0, 151,  81, 108,  192, 77,  310, 81,  420, 49,  525, 63,  625, 42,
+                781, 46,  838, 68,  954, 70,  1041, 41,  1172, 61,  1234, 43,  1272, 95,
+                1345, 116,  1430, 82,  1536, 81,  1570, 46,  1718, 30,  1895, 48,  1950, 85,
+                2030, 96,  2142, 186,  2220, 189,  2272, 250,  2355, 233,  2395, 157,  2478, 143,
+                2560, 70,  2700, 53,  2775, 82,  2845, 66,  2900, 107,  3015, 61,  3100, 68,
+                3208, 126,  3260, 91,  3340, 115,  3470, 66,  3564, 74,  3660, 151
             ),
-            description = "Hohe Schwerkraft und sanfte Seitenwinde in verwinkelten Smaragd-Kaminen!",
-            path = listOf(
-                ControlPoint(0f, 0f, 185f),
-                ControlPoint(380f, -95f, 136f),
-                ControlPoint(820f, 105f, 122f),
-                ControlPoint(1260f, -110f, 122f),
-                ControlPoint(1680f, 0f, 148f),
-                ControlPoint(2100f, 105f, 118f),
-                ControlPoint(2500f, -75f, 128f),
-                ControlPoint(2860f, 0f, 185f)
+            bottom = points(
+                0, 379,  116, 423,  252, 401,  296, 441,  420, 458,  506, 435,  614, 479,
+                769, 481,  823, 453,  940, 428,  1002, 368,  1060, 378,  1137, 294,  1190, 262,
+                1260, 310,  1307, 303,  1377, 396,  1476, 447,  1570, 474,  1664, 464,  1730, 498,
+                1850, 481,  1960, 436,  2040, 433,  2153, 479,  2265, 473,  2374, 488,  2481, 443,
+                2605, 471,  2680, 444,  2777, 450,  2845, 366,  2917, 352,  2975, 299,  3030, 308,
+                3105, 260,  3207, 333,  3290, 344,  3330, 390,  3570, 390,  3660, 311
             ),
-            crystals = listOf(
-                Vec2(96f, 820f),
-                Vec2(-102f, 1270f),
-                Vec2(95f, 2110f)
+            islands = listOf(
+                points(
+                    520, 259,  586, 211,  653, 216,  701, 194,  801, 209,  906, 253,  843, 273,
+                    785, 320,  709, 313,  655, 336,  608, 289,  552, 285
+                ),
+                points(
+                    1425, 257,  1508, 205,  1600, 212,  1654, 177,  1795, 184,  1854, 244,  1945, 261,
+                    1980, 291,  1873, 293,  1794, 342,  1682, 335,  1640, 306,  1522, 309
+                ),
+                points(
+                    2495, 251,  2570, 206,  2652, 203,  2705, 227,  2778, 236,  2860, 254,  2787, 286,
+                    2710, 295,  2630, 335,  2597, 302,  2545, 289
+                )
+            )
+        ),
+        Sector(
+            id = 3,
+            name = "Sporendom",
+            sub = "Tiefenbiosphäre",
+            grade = "Experte",
+            play = "Vier geteilte Passagen",
+            light = 0xFFF1A2E3,
+            dust = 0xFF9CFFDA,
+            width = 4080.0,
+            start = Vec2(230.0, 235.0),
+            checks = points(1110, 407,  1990, 121,  2800, 413),
+            goal = Vec2(3870.0, 380.0),
+            top = points(
+                0, 105,  100, 69,  186, 83,  240, 52,  350, 35,  484, 71,  580, 61,
+                659, 91,  735, 68,  804, 127,  883, 136,  931, 218,  992, 239,  1035, 318,
+                1100, 330,  1158, 304,  1222, 244,  1269, 150,  1321, 147,  1377, 78,  1450, 55,
+                1501, 37,  1582, 55,  1664, 33,  1756, 40,  1811, 74,  1850, 52,  1965, 32,
+                2046, 54,  2088, 42,  2167, 73,  2299, 39,  2379, 52,  2460, 88,  2524, 84,
+                2616, 151,  2688, 186,  2729, 275,  2798, 339,  2852, 301,  2919, 213,  2972, 192,
+                3022, 104,  3098, 82,  3164, 99,  3213, 57,  3312, 48,  3410, 68,  3480, 32,
+                3541, 60,  3597, 43,  3683, 107,  3768, 125,  3868, 73,  3971, 97,  4080, 190
             ),
-            refuelPad = Vec2(0f, 1650f),
-            updrafts = listOf(
-                ThermalUpdraft(80f, 1920f, 62f, 280f)
+            bottom = points(
+                0, 312,  85, 366,  182, 401,  282, 400,  348, 454,  472, 477,  520, 455,
+                653, 488,  760, 476,  826, 497,  932, 467,  1014, 471,  1118, 495,  1214, 462,
+                1305, 479,  1412, 458,  1495, 492,  1603, 462,  1692, 474,  1756, 385,  1810, 330,
+                1860, 316,  1894, 230,  1964, 188,  2031, 203,  2098, 258,  2140, 333,  2236, 394,
+                2310, 412,  2353, 478,  2475, 493,  2573, 453,  2667, 480,  2740, 481,  2790, 495,
+                2880, 472,  2950, 490,  3063, 447,  3154, 477,  3232, 452,  3313, 377,  3376, 342,
+                3420, 264,  3493, 208,  3540, 221,  3577, 197,  3650, 279,  3738, 342,  3760, 380,
+                3990, 380,  4080, 306
+            ),
+            islands = listOf(
+                points(
+                    433, 260,  499, 213,  566, 230,  631, 202,  695, 219,  724, 277,  833, 314,
+                    743, 341,  655, 322,  602, 340,  555, 302
+                ),
+                points(
+                    1350, 282,  1403, 220,  1477, 207,  1522, 181,  1620, 199,  1717, 237,  1651, 268,
+                    1595, 308,  1522, 301,  1459, 342,  1408, 307
+                ),
+                points(
+                    2188, 206,  2240, 184,  2293, 202,  2342, 165,  2422, 201,  2459, 247,  2540, 252,
+                    2610, 298,  2529, 312,  2471, 352,  2390, 330,  2360, 292,  2289, 257,  2230, 262
+                ),
+                points(
+                    2959, 334,  3025, 290,  3052, 245,  3120, 234,  3197, 210,  3278, 248,  3236, 281,
+                    3174, 291,  3144, 331,  3090, 308,  3030, 345
+                )
             )
         )
     )

@@ -19,6 +19,77 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Run unit tests and assemble unsigned APK without release credentials
         run: |
+          # Exercise resource generation using a nonfunctional config. No repository secrets.
+          cat > app/google-services.json <<'EOF'
+          {
+            "project_info": { "project_number": "123456789", "project_id": "nadir-ci" },
+            "client": [{
+              "client_info": {
+                "mobilesdk_app_id": "1:123456789:android:0123456789abcdef",
+                "android_client_info": { "package_name": "de.cekay.hoshihopper" }
+              },
+              "api_key": [{ "current_key": "test-key-not-for-runtime" }]
+            }],
+            "configuration_version": "1"
+          }
+          EOF
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleRelease -x processDebugGoogleServices -x processReleaseGoogleServices -x lintVitalRelease --no-daemon --console=plain
+          ./gradlew testDebugUnitTest assembleDebug assembleRelease -x lintVitalRelease --no-daemon --console=plain
           grep -h '<testsuite ' app/build/test-results/testDebugUnitTest/TEST-*.xml
+      - name: Launch app and test touch, pause and update menu in the Android emulator
+        timeout-minutes: 10
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chmod 666 /dev/kvm
+          system="system-images;android-33;default;x86_64"
+          sdkmanager --install "$system" "emulator" >/dev/null
+          echo no | avdmanager create avd --name test --package "$system" --device pixel_4
+          emulator -avd test -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -cores 2 > /tmp/emu.log 2>&1 &
+          trap 'adb logcat -d -b crash | tail -80; tail -10 /tmp/emu.log; adb emu kill || true' EXIT
+          timeout 120 adb wait-for-device
+          for i in {1..100}; do
+            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          adb shell wm size 800x1600
+          adb shell wm density 320
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb shell am start -W -n de.cekay.hoshihopper/.MainActivity
+          sleep 6
+          mkdir -p screens
+          cat >/tmp/tap.py <<'PY'
+          import re,sys,subprocess,xml.etree.ElementTree as ET
+          name,target=sys.argv[1:3]
+          def shell(*args): return subprocess.check_output(['adb','shell',*args])
+          shell('uiautomator','dump','/sdcard/test.xml')
+          root=ET.fromstring(shell('cat','/sdcard/test.xml'))
+          with open('screens/'+name+'.png','wb') as f: subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
+          nodes={e.get('text') or e.get('content-desc'):e.get('bounds') for e in root.iter('node') if e.get('text') or e.get('content-desc')}
+          print(name, nodes)
+          if target=='shot': exit()
+          box=next(b for key,b in nodes.items() if key.startswith(target))
+          x,y,r,t=map(int,re.findall('[0-9]+',box))
+          if len(sys.argv)==3: shell('input','tap',str((x+r)//2),str((y+t)//2))
+          PY
+          python3 /tmp/tap.py home 'FLUG STARTEN'
+          sleep 2
+          python3 /tmp/tap.py ready 'ZUR GRÜNEN' check
+          adb shell input swipe 380 520 380 520 900 &
+          sleep .5
+          adb exec-out screencap -p >screens/thrust.png
+          sleep 1
+          adb shell input keyevent 44
+          sleep 1
+          python3 /tmp/tap.py pause 'ZUR SEKTORWAHL'
+          sleep 1
+          python3 /tmp/tap.py menu 'BUILD #'
+          python3 /tmp/tap.py ota 'SCHLIESSEN'
+          adb shell pidof de.cekay.hoshihopper
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screens
+          path: screens
+          retention-days: 1

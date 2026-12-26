@@ -6,23 +6,22 @@ import android.view.View
 import android.view.ViewGroup
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
 import com.badlogic.gdx.backends.android.AndroidFragmentApplication
+import de.cekay.hoshihopper.MainActivity
 
 class GdxCaveFragment : AndroidFragmentApplication() {
-
-    var sharedGame: HoshiHopperGdxGame? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        val game = sharedGame ?: HoshiHopperGdxGame().also { sharedGame = it }
+        val game = (requireActivity() as MainActivity).gdxGame
         val config = AndroidApplicationConfiguration().apply {
             useAccelerometer = false
             useCompass = false
             useGyroscope = false
             useImmersiveMode = true
-            numSamples = 2
+            numSamples = 0
         }
         return initializeForView(game, config)
     }
