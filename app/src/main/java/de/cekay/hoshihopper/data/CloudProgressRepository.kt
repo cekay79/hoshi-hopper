@@ -31,15 +31,15 @@ data class CaveBestRecord(
 
 object CloudProgressRepository {
 
-    private const val PREFS_NAME = "hoshi_hopper_progress"
-    private const val CAVE_COUNT = 3
+    private const val PREFS_NAME = "nadir_progress"
+    private const val CAVE_COUNT = 4
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var prefs: SharedPreferences
     private var progressListener: ListenerRegistration? = null
     private var initialized = false
 
-    private val _bestStars = MutableStateFlow(listOf(0, 0, 0))
+    private val _bestStars = MutableStateFlow(List(CAVE_COUNT) { 0 })
     val bestStars: StateFlow<List<Int>> = _bestStars.asStateFlow()
 
     private fun firestoreDb(): FirebaseFirestore {
@@ -120,6 +120,8 @@ object CloudProgressRepository {
                 val editor = prefs.edit()
                 var changed = false
                 for (doc in snapshot.documents) {
+                    // Legacy Hoshi-Hopper records use cave_0 .. cave_2. Never reinterpret them as NADIR.
+                    if (!doc.id.startsWith("nadir_")) continue
                     val idx = doc.getLong("caveIndex")?.toInt() ?: continue
                     if (idx !in 0 until CAVE_COUNT) continue
                     val remoteStars = (doc.getLong("bestStars")?.toInt() ?: 0).coerceIn(0, 3)
@@ -173,7 +175,7 @@ object CloudProgressRepository {
                 .collection("users")
                 .document(user.uid)
                 .collection("cave_progress")
-                .document("cave_${record.caveIndex}")
+                .document("nadir_${record.caveIndex}")
                 .set(docData)
                 .await()
         } catch (t: Throwable) {
