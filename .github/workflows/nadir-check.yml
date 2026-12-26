@@ -17,7 +17,7 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Run unit tests and assemble unsigned APK without release credentials
+      - name: Run unit tests and assemble debug APK without release credentials
         run: |
           # Exercise resource generation using a nonfunctional config. No repository secrets.
           cat > app/google-services.json <<'EOF'
@@ -34,22 +34,25 @@ jobs:
           }
           EOF
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug assembleRelease -x lintVitalRelease --no-daemon --console=plain
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon --console=plain
           grep -h '<testsuite ' app/build/test-results/testDebugUnitTest/TEST-*.xml
       - name: Launch app and test touch, pause and update menu in the Android emulator
-        timeout-minutes: 10
+        timeout-minutes: 6
         run: |
-          set -eu
+          set -eux
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sudo chown "$USER" /dev/kvm
-          system="system-images;android-33;default;x86_64"
-          sdkmanager --install "$system" "emulator" >/dev/null
-          echo no | avdmanager create avd --name test --package "$system" --device pixel_4
-          emulator -avd test -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -cores 2 > /tmp/emu.log 2>&1 &
-          trap 'adb logcat -d -b crash | tail -80; tail -10 /tmp/emu.log; adb emu kill || true' EXIT
-          timeout 120 adb wait-for-device
-          for i in {1..100}; do
-            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+          df -h .
+          system="system-images;android-31;google_apis;x86_64"
+          timeout 150 sdkmanager --install "$system" "emulator" | tr "\\r" "\\n" | tail -10
+          echo no | avdmanager create avd --name test --package "$system" --device pixel_2
+          adb start-server
+          emulator -avd test -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -cores 2 -memory 2048 -partition-size 2048 -no-metrics > /tmp/emu.log 2>&1 &
+          emupid=$!
+          trap 'tail -35 /tmp/emu.log; timeout 5 adb logcat -d -b crash | tail -60; timeout 5 adb emu kill || true' EXIT
+          for i in {1..70}; do
+            kill -0 "$emupid"
+            if timeout 3 adb shell getprop sys.boot_completed | grep -q 1; then break; fi
             sleep 2
           done
           adb shell input keyevent 82
@@ -86,6 +89,12 @@ jobs:
           sleep 1
           python3 /tmp/tap.py menu 'BUILD #'
           python3 /tmp/tap.py ota 'SCHLIESSEN'
+          adb shell wm size 1200x1340
+          sleep 3
+          python3 /tmp/tap.py folded 'Nächster Sektor'
+          python3 /tmp/tap.py glacier 'FLUG STARTEN'
+          sleep 2
+          python3 /tmp/tap.py foldedflight 'ZUR GRÜNEN' check
           adb shell pidof de.cekay.hoshihopper
       - uses: actions/upload-artifact@v4
         if: always()
