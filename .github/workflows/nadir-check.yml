@@ -45,9 +45,14 @@ jobs:
           df -h .
           system="system-images;android-31;google_apis;x86_64"
           timeout 150 sdkmanager --install "$system" "emulator" | tr "\\r" "\\n" | tail -10
-          echo no | avdmanager create avd --name test --package "$system" --device pixel_2
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --name test --path "$ANDROID_AVD_HOME/test.avd" --package "$system" --device pixel_2 --force </dev/null
+          test -s "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/test.avd\ntarget=android-31\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/test.ini"
+          emulator -list-avds
           adb start-server
-          emulator -avd test -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -cores 2 -memory 2048 -partition-size 2048 -no-metrics > /tmp/emu.log 2>&1 &
+          emulator -avd test -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -cores 2 -memory 2048 -partition-size 2048 > /tmp/emu.log 2>&1 &
           emupid=$!
           trap 'tail -35 /tmp/emu.log; timeout 5 adb logcat -d -b crash | tail -60; timeout 5 adb emu kill || true' EXIT
           for i in {1..70}; do
@@ -60,7 +65,7 @@ jobs:
           adb shell wm density 320
           adb install app/build/outputs/apk/debug/app-debug.apk
           adb shell am start -W -n de.cekay.hoshihopper/.MainActivity
-          sleep 6
+          sleep 8
           mkdir -p screens
           cat >/tmp/tap.py <<'PY'
           import re,sys,subprocess,xml.etree.ElementTree as ET
