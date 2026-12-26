@@ -63,6 +63,7 @@ jobs:
           adb shell input keyevent 82
           adb shell wm size 800x1600
           adb shell wm density 320
+          adb shell settings put secure immersive_mode_confirmations confirmed
           adb install app/build/outputs/apk/debug/app-debug.apk
           adb shell am start -W -n de.cekay.hoshihopper/.MainActivity
           sleep 8
@@ -77,6 +78,12 @@ jobs:
           nodes={e.get('text') or e.get('content-desc'):e.get('bounds') for e in root.iter('node') if e.get('text') or e.get('content-desc')}
           print(name, nodes)
           if target=='shot': exit()
+          if 'Got it' in nodes:
+              import os,time
+              x,y,r,t=map(int,re.findall('[0-9]+',nodes['Got it']))
+              shell('input','tap',str((x+r)//2),str((y+t)//2))
+              time.sleep(2)
+              os.execv(sys.executable,[sys.executable,*sys.argv])
           box=next(b for key,b in nodes.items() if key.startswith(target))
           x,y,r,t=map(int,re.findall('[0-9]+',box))
           if len(sys.argv)==3: shell('input','tap',str((x+r)//2),str((y+t)//2))
@@ -84,19 +91,21 @@ jobs:
           python3 /tmp/tap.py home 'FLUG STARTEN'
           sleep 2
           python3 /tmp/tap.py ready 'ZUR GRÜNEN' check
-          adb shell input swipe 380 520 380 520 900 &
+          adb shell input swipe 380 520 380 520 1500 &
           sleep .5
           adb exec-out screencap -p >screens/thrust.png
-          sleep .65
+          sleep .25
           adb shell input keyevent KEYCODE_P
           sleep 1
           python3 /tmp/tap.py pause 'ZUR SEKTORWAHL'
           sleep 1
           python3 /tmp/tap.py menu 'BUILD #'
           python3 /tmp/tap.py ota 'SCHLIESSEN'
+          sleep 1
           adb shell wm size 1200x1340
           sleep 3
           python3 /tmp/tap.py folded 'Nächster Sektor'
+          sleep 1
           python3 /tmp/tap.py glacier 'FLUG STARTEN'
           sleep 2
           python3 /tmp/tap.py foldedflight 'ZUR GRÜNEN' check
