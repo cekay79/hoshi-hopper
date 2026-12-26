@@ -1,0 +1,24 @@
+name: NADIR Android preflight
+on:
+  push:
+    branches: [nadir/tiefenflug]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run unit tests and assemble unsigned APK without release credentials
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease -x processDebugGoogleServices -x processReleaseGoogleServices -x lintVitalRelease --no-daemon --console=plain
+          grep -h '<testsuite ' app/build/test-results/testDebugUnitTest/TEST-*.xml
