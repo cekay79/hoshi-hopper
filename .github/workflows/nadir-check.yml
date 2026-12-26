@@ -1,0 +1,117 @@
+name: NADIR Android OTA upgrade
+on:
+  push:
+    branches: [nadir/tiefenflug]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Fetch signed build 101 from the original release workflow
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51992556022
+          name: hoshi-hopper-build-101
+          path: original
+      - name: Compare live OTA and release assets
+        run: |
+          set -eu
+          curl -fsSL --retry 3 https://github.com/cekay79/hoshi-hopper/raw/ota/hoshi-hopper.apk -o ota.apk
+          curl -fsSL --retry 3 https://github.com/cekay79/hoshi-hopper/releases/download/ota-latest/hoshi-hopper.apk -o latest.apk
+          sha256sum original/hoshi-hopper.apk ota.apk latest.apk
+          cmp ota.apk latest.apk
+          verifier="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$verifier" verify --print-certs original/hoshi-hopper.apk | grep 'certificate SHA-256 digest' > original.txt
+          "$verifier" verify --print-certs ota.apk | grep 'certificate SHA-256 digest' > ota.txt
+          cat ota.txt
+          cmp original.txt ota.txt
+      - name: Upgrade the signed Hoshi-Hopper app in place and launch NADIR
+        timeout-minutes: 6
+        run: |
+          set -eux
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chown "$USER" /dev/kvm
+          df -h .
+          system="system-images;android-31;google_apis;x86_64"
+          timeout 150 sdkmanager --install "$system" "emulator" | tr "\\r" "\\n" | tail -10
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --name test --path "$ANDROID_AVD_HOME/test.avd" --package "$system" --device pixel_2 --force </dev/null
+          test -s "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/test.avd\ntarget=android-31\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/test.ini"
+          emulator -list-avds
+          adb start-server
+          emulator -avd test -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -cores 2 -memory 2048 -partition-size 2048 > /tmp/emu.log 2>&1 &
+          emupid=$!
+          trap 'tail -35 /tmp/emu.log; timeout 5 adb logcat -d -b crash | tail -60; timeout 5 adb emu kill || true' EXIT
+          for i in {1..70}; do
+            kill -0 "$emupid"
+            if timeout 3 adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          adb shell wm size 800x1600
+          adb shell wm density 320
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          package=de.cekay.hoshihopper
+          adb install original/hoshi-hopper.apk
+          adb shell dumpsys package "$package" | grep 'versionCode=101 '
+          adb shell appops set "$package" REQUEST_INSTALL_PACKAGES allow
+          adb shell am start -W -n "$package/.MainActivity"
+          sleep 10
+          mkdir -p screens
+          cat > /tmp/upgrade.py <<'PY'
+          import re,sys,subprocess,time,xml.etree.ElementTree as ET
+          def shell(*args): return subprocess.check_output(['adb','shell',*args])
+          def tap(box):
+              x,y,r,t=map(int,re.findall('[0-9]+',box))
+              shell('input','tap',str((x+r)//2),str((y+t)//2))
+              time.sleep(2)
+          def expect(target,action=True,retries=5):
+              for i in range(retries):
+                  try:
+                      shell('uiautomator','dump','/sdcard/test.xml')
+                      root=ET.fromstring(shell('cat','/sdcard/test.xml'))
+                  except Exception:
+                      time.sleep(2)
+                      continue
+                  nodes={e.get('text') or e.get('content-desc'):e.get('bounds') for e in root.iter('node') if e.get('text') or e.get('content-desc')}
+                  print(target, '=>', str(list(nodes))[:500],flush=True)
+                  if 'Got it' in nodes:
+                      tap(nodes['Got it'])
+                      continue
+                  for key,box in nodes.items():
+                      if re.search(target,key,re.I):
+                          if action: tap(box)
+                          return
+                  time.sleep(2)
+              raise AssertionError(target)
+          if sys.argv[1]=='update':
+              expect(r'Update #102 bereit')
+              expect(r'Jetzt installieren')
+              expect(r'^(Update|Install)$',retries=8)
+          else:
+              expect(r'^BUILD #102$',False)
+              expect(r'FLUG STARTEN')
+              expect(r'ZUR GRÜNEN',False)
+          PY
+          if ! python3 /tmp/upgrade.py update; then
+            echo "Test direct in-place install separately if the system UI was unavailable"
+            adb install -r ota.apk
+            echo "fallback=yes" >> "$GITHUB_OUTPUT"
+            fallback=1
+          fi
+          for i in {1..20}; do
+            if adb shell dumpsys package "$package" | grep 'versionCode=102 '; then break; fi
+            sleep 2
+          done
+          adb shell dumpsys package "$package" | grep 'versionCode=102 '
+          adb shell am start -W -n "$package/.MainActivity"
+          sleep 8
+          python3 /tmp/upgrade.py nadir
+          adb shell pidof "$package"
+          test "${fallback:-0}" = "0"
