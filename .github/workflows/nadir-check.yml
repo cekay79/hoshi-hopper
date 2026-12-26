@@ -94,12 +94,14 @@ jobs:
           adb shell input swipe 380 520 380 520 1500 &
           sleep .5
           adb exec-out screencap -p >screens/thrust.png
-          sleep .25
-          adb shell input keyevent KEYCODE_P
+          sleep 5
+          python3 /tmp/tap.py collision 'KOLLISION' check
+          adb shell input tap 1515 60
           sleep 1
           python3 /tmp/tap.py pause 'ZUR SEKTORWAHL'
           sleep 1
           python3 /tmp/tap.py menu 'BUILD #'
+          sleep 1
           python3 /tmp/tap.py ota 'SCHLIESSEN'
           sleep 1
           adb shell wm size 1200x1340
@@ -109,6 +111,9 @@ jobs:
           python3 /tmp/tap.py glacier 'FLUG STARTEN'
           sleep 2
           python3 /tmp/tap.py foldedflight 'ZUR GRÜNEN' check
+          adb shell input keyevent KEYCODE_P
+          sleep 1
+          python3 /tmp/tap.py foldpause 'WEITERFLIEGEN' check
           adb shell pidof de.cekay.hoshihopper
       - uses: actions/upload-artifact@v4
         if: always()

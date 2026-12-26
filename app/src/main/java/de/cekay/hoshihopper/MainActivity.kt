@@ -23,6 +23,8 @@ class MainActivity : FragmentActivity(), AndroidFragmentApplication.Callbacks {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Flight controls use raw keys. Keep the software keyboard off the GL surface.
+        window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
         // The fixed container ID allows FragmentManager to restore the same view hierarchy.
