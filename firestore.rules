@@ -1,0 +1,107 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection users (ID: {userId} == request.auth.uid, size 1..128) -> fields:
+//    uid: string (required, immutable, == userId, size 1..128),
+//    displayName: string (required, size 1..100),
+//    deviceModel: string (required, size 1..120),
+//    appVersion: string (required, size 1..32),
+//    updatedAt: timestamp (required)
+// 2. Subcollection users/{userId}/debug_logs (ID: {logId}, size 1..128) -> fields:
+//    ownerId: string (required, immutable, == userId, size 1..128),
+//    level: string (required, immutable, in ['INFO', 'WARN', 'ERROR', 'CRASH']),
+//    tag: string (required, immutable, size 1..64),
+//    message: string (required, immutable, size 1..4000),
+//    stackTrace: string (optional, immutable, size 0..16000),
+//    appVersion: string (required, immutable, size 1..32),
+//    versionCode: int (required, immutable, 1..1000000),
+//    deviceModel: string (required, immutable, size 1..120),
+//    androidSdk: int (required, immutable, 21..100),
+//    createdAt: timestamp (required, immutable)
+// 3. Subcollection users/{userId}/cave_progress (ID: {caveId}, size 1..64) -> fields:
+//    ownerId: string (required, immutable, == userId, size 1..128),
+//    caveIndex: int (required, immutable, 0..20),
+//    bestStars: int (required, 1..3),
+//    bestCrystals: int (required, 0..10),
+//    bestTimeMs: int (required, 1000..3600000),
+//    updatedAt: timestamp (required)
+//
+// Access Matrix:
+// - users/{userId} -> get: owner; list: denied; create: owner (uid == userId); update: owner (uid immutable); delete: owner
+// - users/{userId}/debug_logs/{logId} -> get/list: owner; create: owner (ownerId == userId); update: denied; delete: owner
+// - users/{userId}/cave_progress/{caveId} -> get/list: owner; create: owner (ownerId == userId); update: owner (ownerId, caveIndex immutable); delete: owner
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() { return request.auth != null; }
+    function isOwner(userId) { return isAuthenticated() && request.auth.uid == userId; }
+    function hasRequiredFields(fields) { return request.resource.data.keys().hasAll(fields); }
+    function hasOnlyAllowedFields(fields) { return request.resource.data.keys().hasOnly(fields); }
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidUserDevice(data) {
+      return hasRequiredFields(['uid', 'displayName', 'deviceModel', 'appVersion', 'updatedAt'])
+        && hasOnlyAllowedFields(['uid', 'displayName', 'deviceModel', 'appVersion', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 120
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDebugLog(data) {
+      return hasRequiredFields(['ownerId', 'level', 'tag', 'message', 'appVersion', 'versionCode', 'deviceModel', 'androidSdk', 'createdAt'])
+        && hasOnlyAllowedFields(['ownerId', 'level', 'tag', 'message', 'stackTrace', 'appVersion', 'versionCode', 'deviceModel', 'androidSdk', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.level is string && data.level in ['INFO', 'WARN', 'ERROR', 'CRASH']
+        && data.tag is string && data.tag.size() >= 1 && data.tag.size() <= 64
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 4000
+        && (!('stackTrace' in data) || (data.stackTrace is string && data.stackTrace.size() <= 16000))
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && data.versionCode is int && data.versionCode >= 1 && data.versionCode <= 1000000
+        && data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 120
+        && data.androidSdk is int && data.androidSdk >= 21 && data.androidSdk <= 100
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCaveProgress(data) {
+      return hasRequiredFields(['ownerId', 'caveIndex', 'bestStars', 'bestCrystals', 'bestTimeMs', 'updatedAt'])
+        && hasOnlyAllowedFields(['ownerId', 'caveIndex', 'bestStars', 'bestCrystals', 'bestTimeMs', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.caveIndex is int && data.caveIndex >= 0 && data.caveIndex <= 20
+        && data.bestStars is int && data.bestStars >= 1 && data.bestStars <= 3
+        && data.bestCrystals is int && data.bestCrystals >= 0 && data.bestCrystals <= 10
+        && data.bestTimeMs is int && data.bestTimeMs >= 1000 && data.bestTimeMs <= 3600000
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && userId.size() >= 1 && userId.size() <= 128
+        && request.resource.data.uid == userId && isValidUserDevice(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserDevice(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid']);
+      allow delete: if isOwner(userId);
+
+      match /debug_logs/{logId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && logId.size() >= 1 && logId.size() <= 128
+          && request.resource.data.ownerId == userId && isValidDebugLog(request.resource.data);
+        allow update: if false;
+        allow delete: if isOwner(userId);
+      }
+
+      match /cave_progress/{caveId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && caveId.size() >= 1 && caveId.size() <= 64
+          && request.resource.data.ownerId == userId && isValidCaveProgress(request.resource.data);
+        allow update: if isOwner(userId) && isValidCaveProgress(request.resource.data)
+          && areImmutableFieldsUnchanged(['ownerId', 'caveIndex']);
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}

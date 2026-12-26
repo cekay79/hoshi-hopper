@@ -1,0 +1,97 @@
+name: Build & Publish Signed APK (OTA)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ota-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish-apk:
+    name: Build Signed APK & Deploy to OTA + Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout full history (for automatic commit versionCode)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore Signing Keystore & Firebase Config from GitHub Secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "::error::Missing ANDROID_KEYSTORE_BASE64 or GOOGLE_SERVICES_JSON_BASE64 repository secrets."
+            exit 1
+          fi
+          mkdir -p keystore app
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > keystore/cekay-dev.jks
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+
+      - name: Compute Deterministic Monotonic Build Version
+        id: ver
+        run: |
+          COMMIT_COUNT=$(git rev-list --count HEAD)
+          VERSION_CODE=$((100 + COMMIT_COUNT))
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          VERSION_NAME="0.2.${VERSION_CODE}"
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          echo "OTA_VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "OTA_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "notes=${COMMIT_MSG} (${SHORT_SHA})" >> "$GITHUB_OUTPUT"
+
+      - name: Run Unit Tests & Assemble Signed Release APK
+        env:
+          CEKAY_KEYSTORE_PASSWORD: ${{ secrets.CEKAY_KEYSTORE_PASSWORD }}
+          CEKAY_KEY_ALIAS: ${{ secrets.CEKAY_KEY_ALIAS }}
+          CEKAY_KEY_PASSWORD: ${{ secrets.CEKAY_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease -x lintVitalRelease --no-daemon --console=plain
+          cp app/build/outputs/apk/release/app-release.apk hoshi-hopper.apk
+
+      - name: Publish Zero-Lag 1-Tap OTA Branch (`ota`)
+        run: |
+          python3 scripts/publish-ota.py "${{ steps.ver.outputs.notes }}"
+
+      - name: Upload Signed APK to GitHub Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hoshi-hopper-build-${{ steps.ver.outputs.version_code }}
+          path: hoshi-hopper.apk
+          retention-days: 30
+
+      - name: Update Rolling `ota-latest` GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="ota-latest"
+          TITLE="Build #${{ steps.ver.outputs.version_code }} (v${{ steps.ver.outputs.version_name }})"
+          NOTES="Automatischer APK-Build aus Commit ${{ steps.ver.outputs.short_sha }}: ${{ steps.ver.outputs.notes }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" hoshi-hopper.apk --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create "$TAG" hoshi-hopper.apk --title "$TITLE" --notes "$NOTES" --latest
+          fi

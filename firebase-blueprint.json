@@ -1,0 +1,19 @@
+{
+  "projectId": "cekay-322611",
+  "firestoreDatabaseId": "hoshi-hopper-db",
+  "region": "europe-west1",
+  "collections": {
+    "users/{userId}": {
+      "description": "Authenticated player device metadata",
+      "fields": ["uid", "displayName", "deviceModel", "appVersion", "updatedAt"]
+    },
+    "users/{userId}/debug_logs/{logId}": {
+      "description": "Remote smartphone telemetry and crash logs",
+      "fields": ["ownerId", "level", "tag", "message", "stackTrace", "appVersion", "versionCode", "deviceModel", "androidSdk", "createdAt"]
+    },
+    "users/{userId}/cave_progress/{caveId}": {
+      "description": "Per-cave 3-star medals, crystals collected, and best flight time",
+      "fields": ["ownerId", "caveIndex", "bestStars", "bestCrystals", "bestTimeMs", "updatedAt"]
+    }
+  }
+}
