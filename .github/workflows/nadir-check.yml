@@ -84,7 +84,11 @@ jobs:
                   if 'Got it' in nodes:
                       tap(nodes['Got it'])
                       continue
-                  if target == r'^BUILD #102
+                  if target == r'^BUILD #102$' and 'Open' in nodes and 'App installed.' in nodes:
+                      tap(nodes['Open'])
+                      time.sleep(6)
+                      continue
+                  for key,box in nodes.items():
                       if re.search(target,key,re.I):
                           if action: tap(box)
                           return
@@ -95,7 +99,7 @@ jobs:
               expect(r'Jetzt installieren')
               expect(r'^(Update|Install)$',retries=8)
           else:
-              expect(r'^BUILD #102
+              expect(r'^BUILD #102$',False,retries=8)
               expect(r'FLUG STARTEN')
               expect(r'ZUR GRÜNEN',False)
           PY
@@ -112,96 +116,6 @@ jobs:
           adb shell dumpsys package "$package" | grep 'versionCode=102 '
           sleep 5
           if [ "${fallback:-0}" = "1" ]; then adb shell am start -W -n "$package/.MainActivity"; sleep 8; fi
-          python3 /tmp/upgrade.py nadir
-          adb shell pidof "$package"
-          test "${fallback:-0}" = "0"
- and 'Open' in nodes and 'App installed.' in nodes:
-                      tap(nodes['Open'])
-                      time.sleep(6)
-                      continue
-                  for key,box in nodes.items():
-                      if re.search(target,key,re.I):
-                          if action: tap(box)
-                          return
-                  time.sleep(2)
-              raise AssertionError(target)
-          if sys.argv[1]=='update':
-              expect(r'Update #102 bereit')
-              expect(r'Jetzt installieren')
-              expect(r'^(Update|Install)$',retries=8)
-          else:
-              expect(r'^BUILD #102$',False)
-              expect(r'FLUG STARTEN')
-              expect(r'ZUR GRÜNEN',False)
-          PY
-          if ! python3 /tmp/upgrade.py update; then
-            echo "Test direct in-place install separately if the system UI was unavailable"
-            adb install -r ota.apk
-            echo "fallback=yes" >> "$GITHUB_OUTPUT"
-            fallback=1
-          fi
-          for i in {1..20}; do
-            if adb shell dumpsys package "$package" | grep 'versionCode=102 '; then break; fi
-            sleep 2
-          done
-          adb shell dumpsys package "$package" | grep 'versionCode=102 '
-          adb shell am start -W -n "$package/.MainActivity"
-          sleep 8
-          python3 /tmp/upgrade.py nadir
-          adb shell pidof "$package"
-          test "${fallback:-0}" = "0"
-,False,retries=8)
-              expect(r'FLUG STARTEN')
-              expect(r'ZUR GRÜNEN',False)
-          PY
-          if ! python3 /tmp/upgrade.py update; then
-            echo "Test direct in-place install separately if the system UI was unavailable"
-            adb install -r ota.apk
-            echo "fallback=yes" >> "$GITHUB_OUTPUT"
-            fallback=1
-          fi
-          for i in {1..20}; do
-            if adb shell dumpsys package "$package" | grep 'versionCode=102 '; then break; fi
-            sleep 2
-          done
-          adb shell dumpsys package "$package" | grep 'versionCode=102 '
-          adb shell am start -W -n "$package/.MainActivity"
-          sleep 8
-          python3 /tmp/upgrade.py nadir
-          adb shell pidof "$package"
-          test "${fallback:-0}" = "0"
- and 'Open' in nodes and 'App installed.' in nodes:
-                      tap(nodes['Open'])
-                      time.sleep(6)
-                      continue
-                  for key,box in nodes.items():
-                      if re.search(target,key,re.I):
-                          if action: tap(box)
-                          return
-                  time.sleep(2)
-              raise AssertionError(target)
-          if sys.argv[1]=='update':
-              expect(r'Update #102 bereit')
-              expect(r'Jetzt installieren')
-              expect(r'^(Update|Install)$',retries=8)
-          else:
-              expect(r'^BUILD #102$',False)
-              expect(r'FLUG STARTEN')
-              expect(r'ZUR GRÜNEN',False)
-          PY
-          if ! python3 /tmp/upgrade.py update; then
-            echo "Test direct in-place install separately if the system UI was unavailable"
-            adb install -r ota.apk
-            echo "fallback=yes" >> "$GITHUB_OUTPUT"
-            fallback=1
-          fi
-          for i in {1..20}; do
-            if adb shell dumpsys package "$package" | grep 'versionCode=102 '; then break; fi
-            sleep 2
-          done
-          adb shell dumpsys package "$package" | grep 'versionCode=102 '
-          adb shell am start -W -n "$package/.MainActivity"
-          sleep 8
           python3 /tmp/upgrade.py nadir
           adb shell pidof "$package"
           test "${fallback:-0}" = "0"
