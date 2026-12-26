@@ -232,12 +232,13 @@ private fun Debrief(hud: Hud, game: HoshiHopperGdxGame, updates: UpdatePanelStat
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xE8020B19))) {
         val scale = minOf(maxWidth.value / 760, maxHeight.value / 385).coerceIn(.76f, 1.5f)
+        val smallScreen = maxWidth < 610.dp
         val w = minOf(maxWidth * .86f, maxOf(234.dp, 268.dp * scale))
         Column(Modifier.align(Alignment.Center).displayCutoutPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (maxWidth < 610.dp) Spacer(Modifier.height(55.dp))
+            if (smallScreen) Spacer(Modifier.height(55.dp))
             Text("SEKTOR " + two(hud.index + 1) + "   /   " + hud.sector.name.uppercase(),
                 color = mint, fontFamily = mono, letterSpacing = 1.4.sp, fontSize = (12 * scale).sp)
             Text(title, color = ink, fontFamily = titleFace, fontSize = (47 * scale).sp,

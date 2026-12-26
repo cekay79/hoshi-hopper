@@ -41,7 +41,7 @@ jobs:
         run: |
           set -eu
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-          sudo chmod 666 /dev/kvm
+          sudo chown "$USER" /dev/kvm
           system="system-images;android-33;default;x86_64"
           sdkmanager --install "$system" "emulator" >/dev/null
           echo no | avdmanager create avd --name test --package "$system" --device pixel_4
@@ -79,8 +79,8 @@ jobs:
           adb shell input swipe 380 520 380 520 900 &
           sleep .5
           adb exec-out screencap -p >screens/thrust.png
-          sleep 1
-          adb shell input keyevent 44
+          sleep .65
+          adb shell input keyevent KEYCODE_P
           sleep 1
           python3 /tmp/tap.py pause 'ZUR SEKTORWAHL'
           sleep 1

@@ -92,7 +92,7 @@ object RemoteDebugLogger {
         log(
             level = LogLevel.INFO,
             tag = "Startup",
-            message = "Hoshi-Hopper gestartet: Build #${BuildConfig.VERSION_CODE} (v${BuildConfig.VERSION_NAME}) auf ${deviceModelString()} (API ${Build.VERSION.SDK_INT})"
+            message = "NADIR gestartet: Build #${BuildConfig.VERSION_CODE} (v${BuildConfig.VERSION_NAME}) auf ${deviceModelString()} (API ${Build.VERSION.SDK_INT})"
         )
 
         FirebaseAuth.getInstance().addAuthStateListener { auth ->

@@ -1,31 +1,52 @@
-# 🚀 Hoshi-Hopper! (Android • Kotlin 2.0 + Jetpack Compose + LibGDX)
+# NADIR · Tiefenflug
 
-Vollbild-Hochformat-Android-Spiel im Kinder-Anime-Cel-Shading-Stil: Steuere mit **Sternen-Kadettin Mika & Piko** die Zwillingsdüsen des **Sternen-Flitzers MK-II** per **2-Daumen-Touch-Bedienung** gegen die Schwerkraft fremder Planeten durch verwinkelte Höhlen!
+**Unter dem Eis sendet noch jemand.** Im Jahr 2186 fängt der Bergungsflieger Kestrel den Ruf einer verschollenen Sonde auf. Fliege durch vier Höhlensysteme und lande am Ende jedes Sektors auf der grünen Plattform.
 
-## ✨ Features
+[Signierte Android-APK](https://github.com/cekay79/hoshi-hopper/raw/ota/hoshi-hopper.apk) · [Aktuelles Release](https://github.com/cekay79/hoshi-hopper/releases/tag/ota-latest) · [Build-Verlauf](https://github.com/cekay79/hoshi-hopper/actions/workflows/build-and-publish-ota.yml)
 
-- **Echte 60/120-FPS LibGDX OpenGL ES 2.0 Engine + Jetpack Compose UI-Overlays**
-  - **2-Daumen-Split-Screen Multi-Touch:** Linke Hälfte / Rechte Hälfte einzeln zum Lenken oder **beide Daumen gleichzeitig** für vollen Aufwärtsschub gegen die Schwerkraft.
-  - **2 umschaltbare 2-Finger-Modi (`⇄ L=Links` / `⇄ Echt-Düse`):**
-    - *Direkt-Lenkung:* Linker Daumen lenkt nach links, rechter Daumen nach rechts.
-    - *Echt-Düsen-Physik:* Linker Daumen zündet die linke Flügeldüse (kippt nach rechts), rechter Daumen die rechte Flügeldüse (kippt nach links).
-  - **3 Planeten-Höhlen-Biome:** *Funkel-Kristallgrotte* (`0.45 G`), *Bernstein-Thermalkamin* (`0.72 G` mit warmen Aufwinden) und *Smaragd-Wasserfallschlucht* (`0.95 G` mit Seitenwind).
-  - **Reaktives Pilotin-Mika-HUD:** Vektor-gezeichnetes Anime-Porträt mit 5 Live-Gesichtsausdrücken, Schutzschild-Herzen, Energie-Anzeige, Sinkflug-Assistent (`✓ SANFT LANDEN`) und Live-Physik-Tuner.
-- **Automatische APK-Bereitstellung bei jedem Commit (GitHub Actions + 1-Tap In-App OTA):**
-  - Jeder neue Commit auf `main` (auch manuelle Änderungen direkt im GitHub-Web-Editor!) erhöht `versionCode` automatisch (`100 + Commit-Anzahl`), baut und signiert die Release-APK via `.github/workflows/build-and-publish-ota.yml` und aktualisiert:
-    1. den **`ota`-Branch** (`ota-manifest.json` + `hoshi-hopper.apk`) für den **1-Tap In-App OTA Updater**,
-    2. das GitHub Release **`ota-latest`**,
-    3. die GitHub Actions Build-Artifacts.
-- **Isolierte Cloud-Anbindung (`cekay-322611` / `hoshi-hopper-db` in `europe-west1`):**
-  - Optionaler 1-Tap Google-Login synchronisiert 3-Sterne-Höhlenrekorde sowie Smartphone-Debug-/Crash-Logs.
+## Fliegen
 
-## 📲 Direkt-Download (Aktuellstes signiertes APK)
+Halte dein Telefon quer. Wähle den Sektor über die Pfeile aus und tippe auf **Flug starten**. Die Kestrel wartet auf den ersten Schub. Jede Bildschirmhälfte steuert eine Düse. Wenn dein Daumen über die Mitte rutscht, bleibt er bis zum Loslassen derselben Düse zugeordnet.
 
-- **1-Tap Direkt-Link (`ota`-Branch):** [`https://github.com/cekay79/hoshi-hopper/raw/ota/hoshi-hopper.apk`](https://github.com/cekay79/hoshi-hopper/raw/ota/hoshi-hopper.apk)
-- **Rolling GitHub Release:** [`https://github.com/cekay79/hoshi-hopper/releases/tag/ota-latest`](https://github.com/cekay79/hoshi-hopper/releases/tag/ota-latest)
+| Berührung | Flugverhalten | Tastatur |
+|---|---|---|
+| Links halten | Die linke Düse kippt das Schiff nach rechts. | A oder ← |
+| Rechts halten | Die rechte Düse kippt das Schiff nach links. | D oder → |
+| Beide halten | Das Schiff richtet sich auf und steigt. | Leertaste, ↑ oder A + D |
+| Beide loslassen | Das Schiff sinkt und behält seinen Schwung. | Tasten loslassen |
+| Pause | Weiterfliegen, neu starten oder Sektor wählen. | P oder Esc |
 
-## 🛠️ Manuelle Code-Änderungen & Auto-Build
+**Für den ersten Flug** halte links und tippe mit dem rechten Daumen kurz dazu, sobald du Höhe brauchst. Gib vor einer Kuppe früh Gegenschub. Passierst du eine Bake, sichert sie deinen Fortschritt für den aktuellen Flug. Nach einer Kollision kannst du dort direkt wieder abheben. Ein Neustart setzt Flugzeit, Kollisionen und Baken zurück.
 
-1. Datei auf `main` ändern & committen (lokal per `git push` oder direkt auf GitHub im Browser).
-2. GitHub Actions baut in ~2 Minuten automatisch die neu signierte APK mit erhöhter Build-Nummer.
-3. In der App oben links auf **`cekay79 • Build #...` → `🔄 Auf neues Build prüfen` → `🚀 Jetzt installieren`** tippen!
+**Zum Landen** bringe die Schiffsmitte über die Plattform. Ab 32 Metern zeigt das Cockpit die seitliche Geschwindigkeit X und die Sinkgeschwindigkeit Y in m/s sowie die Neigung an. Türkis bedeutet, dass der Wert im sicheren Bereich liegt. Beim Aufsetzen gelten höchstens 9 m/s seitlich, 0 bis 11 m/s abwärts und 22° Neigung. Eine Landung ohne Kollisionen bringt Rang 3, mit einer Kollision Rang 2 und mit weiteren Kollisionen Rang 1.
+
+| Sektor | Schwierigkeit | Route | Baken |
+|---|---|---|---|
+| 01 Orpheus | Einfach | Zwei weite Bögen durch die Erzmine | 2 |
+| 02 Glasorgel | Mittel | Steile Höhenwechsel zwischen Eiszähnen | 3 |
+| 03 Kaldera | Schwer | Drei Gabelungen am geothermischen Reaktor | 3 |
+| 04 Sporendom | Experte | Vier Felskerne zwischen hohen und tiefen Schleusen | 3 |
+
+## Installation und Updates
+
+Eine vorhandene Hoshi-Hopper-Installation kann NADIR als reguläres Update installieren. Paketname, Signierung, APK-Dateiname und OTA-Kanal bleiben erhalten. Im bisherigen Spiel öffnet der Build-Hinweis oben links den Updater. In NADIR sitzt **Build #…** oder **Update** oben rechts im Haupt- und Pausenmenü. Die App prüft beim Start automatisch auf Updates. Nach deiner Bestätigung öffnet sie die Android-Installation.
+
+Du kannst offline spielen. Über **Cloud & Logs** lässt sich die vorhandene Google-Anmeldung für Rekorde und Diagnoseprotokolle nutzen. Die vier NADIR-Rekorde liegen lokal in `nadir_progress` und in Firestore unter `users/{uid}/cave_progress/nadir_{index}`. Die bisherigen Hoshi-Hopper-Rekorde bleiben separat. Die bestehende Datenbankspalte `bestCrystals` zählt bei NADIR die passierten Baken.
+
+## Entwicklung
+
+Das bestehende Android-Projekt nutzt Kotlin, LibGDX mit OpenGL ES 2.0 und Jetpack Compose. Die App benötigt Android 8.0 oder neuer. Für lokale Builds mit JDK 21 und Android SDK 35 wird die zum Projekt gehörende `app/google-services.json` benötigt. Firebase-Konfiguration und Signierschlüssel gehören nicht ins Repository.
+
+```sh
+./gradlew testDebugUnitTest assembleDebug
+```
+
+- `CaveModels.kt` definiert vier Sektoren im Koordinatensystem der Vordergründe. Die Höhe beträgt 540 Einheiten, positive Y-Werte zeigen nach unten.
+- `CavePhysicsEngine.kt` berechnet die Bewegung in festen 1/120-Sekunden-Schritten. `FlightSession.kt` verwaltet Eingaben, Pausen, Baken, Kollisionen und Landungen.
+- `NadirRenderer.kt` lädt nur den aktiven Sektor und die gemeinsam genutzten Sprites. Große Bildstreifen werden bei Bedarf an den Texturgrenzen des Geräts aufgeteilt.
+- `Cockpit.kt` und `HoshiHopperOverlayScreen.kt` enthalten die Touch-Steuerung, die Landeinstrumente und die Menüs. `UpdatePanel.kt` öffnet den bestehenden OTA-Manager und die Cloud-Funktionen.
+- Die JVM-Tests prüfen die Flugkräfte, Kollisionsgrenzen, Phasenwechsel und das OTA-Manifest. Ein Testpilot nutzt nur die beiden Düsen und fliegt von vier Starts und elf Baken sowie über zwei Alternativrouten zum Ziel.
+
+Der bestehende Workflow [Build & Publish Signed APK](.github/workflows/build-and-publish-ota.yml) läuft bei jedem Push auf `main`. Er bestimmt den Versionscode aus `100 + Commit-Anzahl`, führt die Tests aus, baut die signierte Release-APK und veröffentlicht Manifest und APK auf dem Branch `ota` sowie unter `ota-latest`.
+
+Die Schriften Barlow Condensed, DM Mono und Space Grotesk sind unter der SIL Open Font License eingebunden. Die Lizenztexte liegen in [assets/nadir](app/src/main/assets/nadir).
